@@ -360,6 +360,10 @@ in_lib hk_sees_other_processes "$outside" 18118 &&
   pass "lsof: pid 1 まで届く一覧は、見えていると判定する" || fail "lsof: サンドボックスの外の一覧を、見えていないと判定した"
 in_lib hk_sees_other_processes "$other_tree" 18118 &&
   pass "lsof: 自分の木の外のプロセスが出る一覧は、見えていると判定する" || fail "lsof: 別の木が出ているのに、見えていないと判定した"
+# 同じ呼び出しの中に孤児(親が pid 1)がいても、サンドボックスの中の一覧は見えていないと判定すること。実測の形を写した。
+orphan=$(printf '53317\t53238\tzsh\t/w\n53318\t53317\tbash\t/w\n53320\t1\tsleep\t/w\n53323\t53318\tlsof\t/w\n53324\t53318\tpaste\t/w\n53325\t53318\ttr\t/w\n')
+in_lib hk_sees_other_processes "$orphan" 53318 &&
+  fail "lsof: 孤児が出るサンドボックスの中の一覧を、見えていると判定した" || pass "lsof: 根が pid 1 の孤児は、外が見えている根拠に数えない"
 in_lib hk_sees_other_processes "$outside" 99999 &&
   fail "lsof: 自分が出ない一覧を、見えていると判定した" || pass "lsof: 自分が出ない一覧は、見えていないと判定する"
 

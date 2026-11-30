@@ -102,8 +102,10 @@ hk_process_cwds() {
 # 一覧がほかのプロセスまで見えているかを返す。macOS のサンドボックスの中では、自分を含む木
 # (サンドボックスの中で起動したプロセス)しか出ず、自分が出るだけでは見えているとは言えない。
 # 見えているとみなすのは、自分が一覧にあり、かつ次のどちらかに当たるとき。
-#   - 自分の木の外のプロセスが出ている(見えるプロセスの親をたどった根が、自分の根と違う)
+#   - 自分の木の外のプロセスが出ている(見えるプロセスの親をたどった根が、自分の根とも pid 1 以下とも違う)
 #   - 自分から親をたどると、pid 1 以下(launchd / init)まで届く
+# 根が pid 1 以下の別の木は、根拠に数えない。サンドボックスの中でも、親が死んで launchd に
+# 引き取られたプロセス(git fetch が切り離した gc など)は、根が pid 1 になって一覧に出る。
 hk_sees_other_processes() {
   printf '%s\n' "$1" | awk -F'\t' -v self="$2" '
     $1 != "" { parent[$1] = $2 }
@@ -112,7 +114,7 @@ hk_sees_other_processes() {
       if (!(self in parent)) exit 1
       r = root(self); delete seen
       if (r + 0 <= 1) exit 0
-      for (p in parent) { if (root(p) != r) exit 0; delete seen }
+      for (p in parent) { q = root(p); delete seen; if (q != r && q + 0 > 1) exit 0 }
       exit 1
     }'
 }
