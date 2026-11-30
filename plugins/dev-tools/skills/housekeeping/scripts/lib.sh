@@ -84,17 +84,37 @@ hk_parse_action() {
 }
 
 # 実行中プロセスのカレントディレクトリ一覧("pid<TAB>command<TAB>cwd")。
-# lsof が無い、または自分自身($$)すら一覧に出ない(サンドボックスなどでプロセスを見られない)ときは、空を返す。
+# lsof が無い、またはほかのプロセスを見られないときは、空を返す。
 # 空は「確かめられない」の意味で、hk_path_in_use が使用中として扱う。
 hk_process_cwds() {
   local out
   command -v lsof >/dev/null 2>&1 || return 0
-  out=$(lsof -w -a -d cwd -Fpcn 2>/dev/null | awk '
+  out=$(lsof -w -a -d cwd -FpRcn 2>/dev/null | awk '
     /^p/ { pid = substr($0, 2) }
+    /^R/ { ppid = substr($0, 2) }
     /^c/ { cmd = substr($0, 2) }
-    /^n/ { printf "%s\t%s\t%s\n", pid, cmd, substr($0, 2) }')
-  printf '%s\n' "$out" | awk -F'\t' -v self="$$" '$1 == self { found = 1 } END { exit !found }' || return 0
-  printf '%s\n' "$out"
+    /^n/ { printf "%s\t%s\t%s\t%s\n", pid, ppid, cmd, substr($0, 2) }')
+  hk_sees_other_processes "$out" "$$" || return 0
+  printf '%s\n' "$out" | cut -f1,3-
+}
+
+# hk_sees_other_processes <"pid<TAB>ppid<TAB>command<TAB>cwd" の一覧> <self-pid>:
+# 一覧がほかのプロセスまで見えているかを返す。macOS のサンドボックスの中では、自分を含む木
+# (サンドボックスの中で起動したプロセス)しか出ず、自分が出るだけでは見えているとは言えない。
+# 見えているとみなすのは、自分が一覧にあり、かつ次のどちらかに当たるとき。
+#   - 自分の木の外のプロセスが出ている(見えるプロセスの親をたどった根が、自分の根と違う)
+#   - 自分から親をたどると、pid 1 以下(launchd / init)まで届く
+hk_sees_other_processes() {
+  printf '%s\n' "$1" | awk -F'\t' -v self="$2" '
+    $1 != "" { parent[$1] = $2 }
+    function root(p) { while (p in parent && !(p in seen)) { seen[p] = 1; p = parent[p] }; return p }
+    END {
+      if (!(self in parent)) exit 1
+      r = root(self); delete seen
+      if (r + 0 <= 1) exit 0
+      for (p in parent) { if (root(p) != r) exit 0; delete seen }
+      exit 1
+    }'
 }
 
 # hk_path_in_use <path> <process-cwds>: path 以下をカレントにしているプロセスを1つ、"pid <pid> <command>" の形で返す。

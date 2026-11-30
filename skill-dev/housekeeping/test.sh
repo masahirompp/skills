@@ -349,5 +349,19 @@ grep -q "^skipped	worktree $root/wt/wt-late:" "$root/apply-late.out" && [ -e "$r
   pass "apply: status.showUntrackedFiles=no でも走査のあとにできた未追跡ファイルのある worktree を残す" ||
   fail "apply: status.showUntrackedFiles=no で wt-late を処理した: $(cat "$root/apply-late.out")"
 
+# lsof の一覧が自分の木しか出していないとき(macOS のサンドボックスの中)は、ほかのプロセスを見られていないと判定すること(#76)。
+# 一覧は "pid<TAB>ppid<TAB>command<TAB>cwd"。実測した形を写した。
+sandboxed=$(printf '18117\t18028\tzsh\t/w\n18118\t18117\tbash\t/w\n18119\t18118\tlsof\t/w\n')
+outside=$(printf '618\t1\tloginwindow\t/\n890\t1\tDock\t/\n96699\t1\tTerminal\t/\n18023\t96699\tzsh\t/w\n18118\t18023\tbash\t/w\n')
+other_tree=$(printf '500\t400\tsshd-child\t/\n18118\t500\tbash\t/w\n700\t650\tvim\t/wt\n')
+in_lib hk_sees_other_processes "$sandboxed" 18118 &&
+  fail "lsof: サンドボックスの中の一覧を、見えていると判定した" || pass "lsof: 自分の木しか出ない一覧は、見えていないと判定する"
+in_lib hk_sees_other_processes "$outside" 18118 &&
+  pass "lsof: pid 1 まで届く一覧は、見えていると判定する" || fail "lsof: サンドボックスの外の一覧を、見えていないと判定した"
+in_lib hk_sees_other_processes "$other_tree" 18118 &&
+  pass "lsof: 自分の木の外のプロセスが出る一覧は、見えていると判定する" || fail "lsof: 別の木が出ているのに、見えていないと判定した"
+in_lib hk_sees_other_processes "$outside" 99999 &&
+  fail "lsof: 自分が出ない一覧を、見えていると判定した" || pass "lsof: 自分が出ない一覧は、見えていないと判定する"
+
 echo
 if [ "$fails" = 0 ]; then echo "全件成功"; else echo "失敗 $fails 件"; exit 1; fi

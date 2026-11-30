@@ -14,7 +14,7 @@ description: >-
 
 ### 1. 走査する
 
-scan.sh と apply.sh は、エージェントが Bash ツールに `dangerouslyDisableSandbox: true` を付けて、最初からサンドボックスの外で実行する。サンドボックスの中では、lsof にほかのプロセスが出ず使用中の worktree を判定できない。gh も macOS では TLS の検証で失敗する。apply.sh は `.git` に書けず、worktree のディレクトリだけ消して管理情報を残す、という中途半端な状態で止まる。外での実行が拒否されたとき、または無視されたとき(`allowUnsandboxedCommands: false`)は、「サンドボックスの外で実行できないとき」の手順に切り替える。
+scan.sh と apply.sh は、Bash ツールに `dangerouslyDisableSandbox: true` を付けて実行する。サンドボックスの中では、lsof・gh・`.git` への書き込みが通らない。外で実行できなければ、同じコマンドをユーザーに `!` で実行してもらう(パスは展開済みの絶対パスで書く)。
 
 対象リポジトリの中(どの worktree からでもよい)で実行し、結果をファイルに残す。
 
@@ -33,10 +33,7 @@ scan.sh は何も削除しない。副作用は、リモート追跡ブランチ
 | `ask` | 判断材料が足りない。ユーザーに個別に確認する |
 | `keep` | 残す |
 
-`kind` は `worktree` / `branch` / `remote`(リモートブランチ)のいずれか。error で終了したらその内容を伝えて止まる。よくある原因は次の2つ。
-
-- gh の未認証: ユーザーに `! gh auth login` を案内する
-- サンドボックスの中で実行した(`Operation not permitted`、`tls: failed to verify certificate`、「一時ディレクトリを作れない」): `dangerouslyDisableSandbox: true` を付けて実行し直す
+`kind` は `worktree` / `branch` / `remote`(リモートブランチ)のいずれか。error で終了したらその内容を伝えて止まる。gh の未認証なら、ユーザーに `! gh auth login` を案内する。
 
 完了条件: scan.tsv の全行が、次の手順の4区分のどれかに入っている。
 
@@ -57,13 +54,13 @@ scan.sh は何も削除しない。副作用は、リモート追跡ブランチ
 
 ### 4. 削除する
 
-承認された行を scan.tsv から抜き出して apply.sh に渡す。apply.sh も、手順1と同じくサンドボックスの外で実行する。区分1をすべて承認した場合の例:
+承認された行を scan.tsv から抜き出して apply.sh に渡す。区分1をすべて承認した場合の例:
 
 ```sh
 grep -E $'^(delete|prune)\t(worktree|branch)\t' <ファイル> | <skill-dir>/scripts/apply.sh
 ```
 
-`ask` の行やリモートブランチの行も、承認されたものは同じように行ごと渡す。走査の結果で「lsof でプロセスを確かめられない」で `keep` になった worktree は、外で走査し直せば判定できる。
+`ask` の行やリモートブランチの行も、承認されたものは同じように行ごと渡す。
 
 apply.sh は承認済みの行を標準入力で受け取る。何も渡さないと、何も消さずに終わる。一部の行がすでに `done` になっていれば、その行は条件から外す(流し直すと、消し済みの行は `skipped` になり、終了コードが 1 になる)。承認した行がそれぞれ `done` か `skipped` のどちらになったかを出力で確かめてから報告に進む。
 
@@ -72,18 +69,7 @@ apply.sh は、worktree → ローカルブランチ → リモートブラン�
 ### 5. 報告する
 
 - `done` の行: 削除したもの。ブランチは `git branch <name> <sha>` で復元できる(コミットが gc されるまで)ので、sha も一緒に伝える
-- `skipped` の行: 走査後に作業が再開されたなど、消すべきでない状態に変わったもの。そのまま残し、理由を伝える。理由が「lsof でプロセスを確かめられない」なら、状態が変わったのではなく、確かめられなかっただけだと伝える
-
-### サンドボックスの外で実行できないとき
-
-`dangerouslyDisableSandbox` が拒否された、または無視されたときは、scan.sh と apply.sh をユーザーに `!` で実行してもらう。ほかの手順は変わらない。
-
-```sh
-! <skill-dir>/scripts/scan.sh > <ファイル>
-! grep -E $'^(delete|prune)\t(worktree|branch)\t' <ファイル> | <skill-dir>/scripts/apply.sh
-```
-
-`<skill-dir>` と `<ファイル>` は展開済みの絶対パスで書く(ユーザーのシェルの `$TMPDIR` は、エージェントのものと違うことがある)。`<ファイル>` は、エージェントが読める場所にする。`!` の結果では終了コードが見えないので、走査では会話に出た stderr に `error:` が無いことを、削除では承認した行それぞれの `done` か `skipped` を、会話に出た出力で確かめる。
+- `skipped` の行: 走査後に作業が再開されたなど、消すべきでない状態に変わったもの。そのまま残し、理由を伝える
 
 ## 判定基準
 
@@ -113,8 +99,7 @@ entire.io は、記録用のブランチ `entire/checkpoints/v1` と、セッシ
 ## 設定と前提
 
 - 保護するブランチ名は glob パターンで足せる。リポジトリごとの設定は `git config --add housekeeping.protect 'release/*'` で、その場限りなら環境変数 `HOUSEKEEPING_PROTECT='release/* sandbox'` で指定する
-- scan.sh は一時ディレクトリを `$TMPDIR`(未設定なら `/tmp`)の下に作り、終了時に消す。作れなければ、fetch を含めて何もせずに止まる。apply.sh は一時ファイルを使わない
-- `git`・`gh`・`jq` が要る。jq が無ければ scan.sh は止まる。`lsof` で worktree を使っているプロセスを調べ、lsof が無い、またはプロセスを見られない(サンドボックスなど)ときは、どの worktree も「確かめられない」として残す
+- `git`・`gh`・`jq` が要る。jq が無ければ scan.sh は止まる。`lsof` で worktree を使っているプロセスを調べ、lsof が無い、またはほかのプロセスを見られない(サンドボックスの中など)ときは、どの worktree も「確かめられない」として残す
 - lsof には、ほかのユーザーのプロセスが出ない(macOS で、自分の uid のプロセスだけが出ることを確かめた)。ほかのユーザーのプロセス(別のアカウントや root で動くものなど)がカレントディレクトリにしている worktree は、使用中と判定できず、ほかの条件を満たせば `delete` になる。そうしたプロセスが worktree で動いていそうなら、その worktree は承認から外す
 - 対象のリモートは `origin`。変えるときは `HOUSEKEEPING_REMOTE` を使う。PR は、そのリモートの GitHub リポジトリから `gh` で取得する
 - fork から upstream へ PR を出す運用には対応していない。PR が見つからないので「PR なし」として判定され、未取り込みのコミットがあるブランチは残る
