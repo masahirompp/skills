@@ -8,98 +8,52 @@ description: >-
 
 # housekeeping — マージ済みブランチと worktree の後片付け
 
-判定は `scripts/scan.sh` が行い、削除は `scripts/apply.sh` がユーザーの承認した行だけに対して行う。どれを消すかは scan.sh の出力を正とし、エージェントの目視判断で候補を足さない。消しすぎは取り返せないが、消し残しは次回の走査で拾える。
+`scripts/clean.sh` が、判定と削除を1回で行う。ユーザーの承認は取らない。消すかどうかは clean.sh の判定に任せ、エージェントの目視判断で足したり外したりしない。
 
 ## 手順
 
-### 1. 走査する
+### 1. 実行する
 
-scan.sh と apply.sh は、Bash ツールに `dangerouslyDisableSandbox: true` を付けて実行する。サンドボックスの中では、gh と `.git` への書き込みが通らない。外で実行できなければ、同じコマンドをユーザーに `!` で実行してもらう(パスは展開済みの絶対パスで書く)。
-
-対象リポジトリの中(どの worktree からでもよい)で実行し、結果をファイルに残す。
+対象リポジトリの中(どの worktree からでもよい)で、Bash ツールに `dangerouslyDisableSandbox: true` を付けて実行する。サンドボックスの中では、gh と `.git` への書き込みが通らない。外で実行できなければ、同じコマンドをユーザーに `!` で実行してもらう(パスは展開済みの絶対パスで書く)。
 
 ```sh
-<skill-dir>/scripts/scan.sh > <ファイル>
+<skill-dir>/scripts/clean.sh
 ```
 
-終了コードが 0 で、`<ファイル>` に見出しの行より後の行があることを確かめてから次に進む。
+終了コードが 0 以外なら、stderr の内容を伝えて止まる。gh の未認証なら、ユーザーに `! gh auth login` を案内する。
 
-scan.sh は何も削除しない。副作用は、リモート追跡ブランチを最新にする `git fetch --prune` だけ。出力は TSV で、列は `action kind name sha path reason`。
+### 2. 報告する
 
-| action | 意味 |
-| --- | --- |
-| `delete` | 削除候補 |
-| `prune` | ディレクトリが消えた worktree の管理情報。`git worktree prune` で消える |
-| `ask` | 判断材料が足りない。ユーザーに個別に確認する |
-| `keep` | 残す |
+出力は TSV で、列は `result kind name sha detail`。`kind` は `worktree` か `branch`。
 
-`kind` は `worktree` / `branch` / `remote`(リモートブランチ)のいずれか。error で終了したらその内容を伝えて止まる。gh の未認証なら、ユーザーに `! gh auth login` を案内する。
-
-完了条件: scan.tsv の全行が、次の手順の4区分のどれかに入っている。
-
-### 2. 一覧を提示する
-
-次の4区分で見せる。worktree とそのブランチは1項目にまとめる(reason が「worktree … と一緒に消す」になっている branch 行が対応する)。
-
-1. **削除するもの**(ローカルの `delete` と `prune`): 名前と reason。reason に「一緒に消える ignored ファイル」があれば必ず添える。`.env` など git 管理外のファイルは worktree と一緒に消え、復元できない
-2. **確認が必要なもの**(`ask`): reason と、判断材料として最終コミットの日時とメッセージ(`git log -1 --format='%cr %s' <sha>`)
-3. **リモートブランチ**(`kind` が `remote` の `delete` / `ask`): GitHub 上のブランチを消す外部操作なので、ローカルとは別枠にする
-4. **残すもの**: reason ごとの件数の要約。監査用ブランチ(`entire/*`)を残したことは明記する
-
-候補が1件も無ければ、残したものの要約を伝えて終わる。
-
-### 3. 承認を得る
-
-区分1はまとめて、区分2は項目ごとに、区分3はまとめて、それぞれ承認を取る。AskUserQuestion を使えるなら、それで選んでもらう。承認された行だけが次の手順に進む。
-
-### 4. 削除する
-
-承認された行を scan.tsv から抜き出して apply.sh に渡す。区分1をすべて承認した場合の例:
-
-```sh
-grep -E $'^(delete|prune)\t(worktree|branch)\t' <ファイル> | <skill-dir>/scripts/apply.sh
-```
-
-`ask` の行やリモートブランチの行も、承認されたものは同じように行ごと渡す。
-
-apply.sh は承認済みの行を標準入力で受け取る。何も渡さないと、何も消さずに終わる。一部の行がすでに `done` になっていれば、その行は条件から外す(流し直すと、消し済みの行は `skipped` になり、終了コードが 1 になる)。承認した行がそれぞれ `done` か `skipped` のどちらになったかを出力で確かめてから報告に進む。
-
-apply.sh は、worktree → ローカルブランチ → リモートブランチの順に削除する。各行について削除の直前に、走査時から状態が変わっていないかを確かめ直す。変わっていれば、その行を `skipped` として飛ばす。
-
-### 5. 報告する
-
-- `done` の行: 削除したもの。ブランチは `git branch <name> <sha>` で復元できる(コミットが gc されるまで)ので、sha も一緒に伝える
-- `skipped` の行: 走査後に作業が再開されたなど、消すべきでない状態に変わったもの。そのまま残し、理由を伝える
+- `done`(消した): 名前と sha。ブランチは `git branch <name> <sha>` で戻せる(コミットが gc されるまで)。detail に「一緒に消えた ignored ファイル」があれば必ず伝える。`.env` などは戻せない
+- `error`(git が拒否した): 未コミットの変更・未追跡ファイル・ロック中の worktree と、その worktree に載っているブランチ。理由をまとめて伝える
+- `keep`(消す対象でない): 理由ごとの件数の要約。監査用ブランチ(`entire/*`)を残したことは明記する
 
 ## 判定基準
 
-「作業中」と「監査用」は、次の順で最初に当てはまった理由で残す。
+次のどれかに当たるブランチと worktree を消す。
 
-1. 保護対象の名前: 既定ブランチ、`main` `master` `develop` `gh-pages`、`entire/*`、ユーザー設定のパターン(後述)
-2. worktree の状態: メインの作業ツリー、ロック中(Claude Code のセッションが使っている worktree もこれに当たる)、scan.sh を実行している場所、rebase / merge などが進行中、未コミットの変更や未追跡ファイルがある(`status.showUntrackedFiles=no` の設定があっても見る)、`git status` や進行中の操作、一緒に消える ignored ファイルを確かめられない
-3. PR の状態: オープンな PR がある、別のオープン PR のベースになっている(消すとその PR が閉じる)、未マージのままクローズされた
+- PR マージ済みで、手元の先端が PR の head に含まれる(squash マージも含む)
+- PR が無く、先端が既定ブランチに含まれる(作ったばかりで未着手のブランチも消える。中身は既定ブランチにある)
+- detached HEAD の worktree で、既定ブランチに含まれるコミットを指している
 
-残りを次のように判定する。
+次は残す(`keep`)。
 
-| 状況 | 判定 |
-| --- | --- |
-| PR マージ済みで、手元の先端が PR の head に含まれる(squash マージも含む) | `delete` |
-| PR マージ済みだが、マージ後に追加コミットがある | `keep` |
-| PR マージ済みだが、PR の head コミットを取得できず照合できない | `ask` |
-| PR なし。merge コミットで既定ブランチに取り込み済み | `delete` |
-| PR なし。既定ブランチに含まれ、このブランチでコミットした記録が reflog にある(fast-forward マージ) | `delete` |
-| PR なし。既定ブランチに含まれるが、コミットした記録が無い(作成直後で未着手の可能性) | `ask` |
-| PR なし。既定ブランチに未取り込みのコミットがある | `keep` |
-| detached HEAD の worktree で、既定ブランチに含まれるコミットを指している | `delete` |
+- 保護対象の名前: 既定ブランチ、`main` `master` `develop` `gh-pages`、`entire/*`、ユーザー設定のパターン(後述)
+- オープンな PR がある、別のオープン PR のベースになっている(消すとその PR が閉じる)、未マージのままクローズされた、マージ後に追加コミットがある、PR の head コミットを取得できず照合できない
+- worktree: clean.sh を実行している場所、rebase / merge などが進行中(どちらも git は拒否せずに消してしまう)
 
-リモートブランチは、PR マージ済みで先端が PR の head に含まれるものだけを候補にする。PR の無いリモートブランチは一覧にも出さない。
+worktree はブランチより先に消す。未コミットの変更・未追跡ファイル(`status.showUntrackedFiles=no` の設定があっても見る)・ロック中の worktree は `git worktree remove` が、worktree に載っているブランチは `git branch -D` が拒否し、`error` になる。ディレクトリが消えた worktree の管理情報は、毎回 `git worktree prune` で消す。
 
-entire.io は、記録用のブランチ `entire/checkpoints/v1` と、セッション中だけ使う一時ブランチ `entire/<commit>-<worktree>` を作る。どちらも `entire/*` として保護する。一時ブランチの後始末は Entire 自身(`entire clean`)に任せる。ref 方式で使う `refs/entire/...` は、scan.sh の走査範囲(`refs/heads` と `refs/remotes`)の外にある。
+- worktree を使っているプロセスは調べない。シェルやエディタ、dev サーバーがカレントディレクトリにしていても消える
+- ignored ファイルは worktree と一緒に消える(`git worktree remove` は拒否しない)。消えたものは detail に出る
+- リモートブランチには触れない。GitHub の「Automatically delete head branches」に任せる
+- entire.io の一時ブランチ `entire/<commit>-<worktree>` の後始末は、Entire 自身(`entire clean`)に任せる
 
 ## 設定と前提
 
 - 保護するブランチ名は glob パターンで足せる。リポジトリごとの設定は `git config --add housekeeping.protect 'release/*'` で、その場限りなら環境変数 `HOUSEKEEPING_PROTECT='release/* sandbox'` で指定する
-- `git`・`gh`・`jq` が要る。jq が無ければ scan.sh は止まる
-- worktree を使っているプロセスは調べない。シェルやエディタ、dev サーバーがカレントディレクトリにしていても、ほかの条件を満たせば消える
+- `git` と `gh` が要る
 - 対象のリモートは `origin`。変えるときは `HOUSEKEEPING_REMOTE` を使う。PR は、そのリモートの GitHub リポジトリから `gh` で取得する
 - fork から upstream へ PR を出す運用には対応していない。PR が見つからないので「PR なし」として判定され、未取り込みのコミットがあるブランチは残る
