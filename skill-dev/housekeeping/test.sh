@@ -7,14 +7,9 @@ set -euo pipefail
 
 scripts=$(cd "$(dirname "$0")/../../plugins/dev-tools/skills/housekeeping/scripts" && pwd)
 root=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/hk-test.XXXXXX")" && pwd -P)
-busy_pid=''
-# set -e のもとでは、EXIT の trap の中でコマンドが失敗すると、trap はそこで止まり、
-# スクリプトはそのコマンドの終了コードで終わる。kill した子の wait は 143 を返すので、
-# || true で握りつぶし、後片付けまで届かせる(これが直しの本体)。
-# trap が最後まで進めば trap に入る前の終了コードが残るが、念のため控えて戻す。
+# 終了コードを控えてから後片付けし、控えた値で終わる。
 cleanup() {
   local rc=$?
-  if [ -n "$busy_pid" ]; then kill "$busy_pid" 2>/dev/null || true; wait "$busy_pid" 2>/dev/null || true; fi
   if [ -n "${KEEP:-}" ]; then echo "作業ディレクトリ: $root"; else rm -rf "$root"; fi
   exit "$rc"
 }
@@ -109,9 +104,6 @@ wt wt-locked 13
 git worktree lock "$root/wt/wt-locked"
 wt wt-gone 14
 rm -rf "$root/wt/wt-gone"
-wt wt-busy 15
-(cd "$root/wt/wt-busy/" && exec sleep 120) &
-busy_pid=$!
 git worktree add -q --detach "$root/wt/wt-detached" main
 
 printf '%s\n' "$prs" >"$root/prs.json"
@@ -161,19 +153,7 @@ expect keep worktree wt-untracked "未コミットの変更・未追跡ファイ
 expect keep worktree wt-locked "ロック"
 expect prune worktree wt-gone
 expect delete branch wt-gone "PR #14"
-expect keep worktree wt-busy "使用中か、確かめられない(pid"
-expect keep branch wt-busy "使用中"
 expect delete worktree "(detached)" "detached"
-
-# lsof でプロセスを見られないときは、どの worktree も残すこと(使用中かどうかを確かめられない)
-mkdir "$root/fake-bin"
-printf '#!/bin/sh\nexit 1\n' >"$root/fake-bin/lsof" && chmod +x "$root/fake-bin/lsof"
-PATH="$root/fake-bin:$PATH" "$scripts/scan.sh" >"$root/scan-nolsof.tsv" 2>/dev/null || true
-got=$(awk -F'\t' '$2 == "worktree" && $3 == "wt-merged" { print $1 "\t" $6 }' "$root/scan-nolsof.tsv")
-[ "${got%%$'\t'*}" = keep ] && [[ "$got" == *"確かめられない"* ]] &&
-  pass "scan: lsof でプロセスを見られなければ worktree を残す" || fail "scan: lsof が使えないと wt-merged → ${got:-(出力なし)}"
-got=$(awk -F'\t' '$2 == "branch" && $3 == "wt-merged" { print $1 "\t" $6 }' "$root/scan-nolsof.tsv")
-[ "${got%%$'\t'*}" = keep ] && pass "scan: 残した worktree のブランチも残す" || fail "scan: 残した worktree のブランチ → ${got:-(出力なし)}"
 
 # 判定の入力を読めないときは、worktree を delete にせず残すこと(失敗は、git の包みを PATH の先頭に置いて注入する)
 # wrap_git <dir> <引数に含まれたら失敗させる文字列>
@@ -320,10 +300,10 @@ set -e
 gone_branch() { git rev-parse -q --verify "refs/heads/$1" >/dev/null && fail "apply: branch $1 が残っている" || pass "apply: branch $1 を削除"; }
 kept_branch() { git rev-parse -q --verify "refs/heads/$1" >/dev/null && pass "apply: branch $1 は残す" || fail "apply: branch $1 が消えた"; }
 for b in nopr-ff squashed wt-merged wt-gone; do gone_branch "$b"; done
-for b in nopr-merge entire/checkpoints/v1 entire/abc1234-e3b0c4 fresh unverifiable more-after wt-dirty wt-busy main; do kept_branch "$b"; done
+for b in nopr-merge entire/checkpoints/v1 entire/abc1234-e3b0c4 fresh unverifiable more-after wt-dirty main; do kept_branch "$b"; done
 [ ! -e "$root/wt/wt-merged" ] && pass "apply: worktree wt-merged を削除" || fail "apply: worktree wt-merged が残っている"
 [ ! -e "$root/wt/wt-detached" ] && pass "apply: detached worktree を削除" || fail "apply: detached worktree が残っている"
-for w in wt-dirty wt-untracked wt-locked wt-busy; do
+for w in wt-dirty wt-untracked wt-locked; do
   [ -e "$root/wt/$w" ] && pass "apply: worktree $w は残す" || fail "apply: worktree $w が消えた"
 done
 git worktree list --porcelain | grep -q 'wt-gone' && fail "apply: wt-gone の管理情報が残っている" || pass "apply: wt-gone を prune"
@@ -348,24 +328,6 @@ git config --unset status.showUntrackedFiles
 grep -q "^skipped	worktree $root/wt/wt-late:" "$root/apply-late.out" && [ -e "$root/wt/wt-late/.env" ] &&
   pass "apply: status.showUntrackedFiles=no でも走査のあとにできた未追跡ファイルのある worktree を残す" ||
   fail "apply: status.showUntrackedFiles=no で wt-late を処理した: $(cat "$root/apply-late.out")"
-
-# lsof の一覧が自分の木しか出していないとき(macOS のサンドボックスの中)は、ほかのプロセスを見られていないと判定すること(#76)。
-# 一覧は "pid<TAB>ppid<TAB>command<TAB>cwd"。実測した形を写した。
-sandboxed=$(printf '18117\t18028\tzsh\t/w\n18118\t18117\tbash\t/w\n18119\t18118\tlsof\t/w\n')
-outside=$(printf '618\t1\tloginwindow\t/\n890\t1\tDock\t/\n96699\t1\tTerminal\t/\n18023\t96699\tzsh\t/w\n18118\t18023\tbash\t/w\n')
-other_tree=$(printf '500\t400\tsshd-child\t/\n18118\t500\tbash\t/w\n700\t650\tvim\t/wt\n')
-in_lib hk_sees_other_processes "$sandboxed" 18118 &&
-  fail "lsof: サンドボックスの中の一覧を、見えていると判定した" || pass "lsof: 自分の木しか出ない一覧は、見えていないと判定する"
-in_lib hk_sees_other_processes "$outside" 18118 &&
-  pass "lsof: pid 1 まで届く一覧は、見えていると判定する" || fail "lsof: サンドボックスの外の一覧を、見えていないと判定した"
-in_lib hk_sees_other_processes "$other_tree" 18118 &&
-  pass "lsof: 自分の木の外のプロセスが出る一覧は、見えていると判定する" || fail "lsof: 別の木が出ているのに、見えていないと判定した"
-# 同じ呼び出しの中に孤児(親が pid 1)がいても、サンドボックスの中の一覧は見えていないと判定すること。実測の形を写した。
-orphan=$(printf '53317\t53238\tzsh\t/w\n53318\t53317\tbash\t/w\n53320\t1\tsleep\t/w\n53323\t53318\tlsof\t/w\n53324\t53318\tpaste\t/w\n53325\t53318\ttr\t/w\n')
-in_lib hk_sees_other_processes "$orphan" 53318 &&
-  fail "lsof: 孤児が出るサンドボックスの中の一覧を、見えていると判定した" || pass "lsof: 根が pid 1 の孤児は、外が見えている根拠に数えない"
-in_lib hk_sees_other_processes "$outside" 99999 &&
-  fail "lsof: 自分が出ない一覧を、見えていると判定した" || pass "lsof: 自分が出ない一覧は、見えていないと判定する"
 
 echo
 if [ "$fails" = 0 ]; then echo "全件成功"; else echo "失敗 $fails 件"; exit 1; fi

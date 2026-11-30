@@ -142,7 +142,6 @@ printf 'action\tkind\tname\tsha\tpath\treason\n'
 # --- worktree -------------------------------------------------------------
 git worktree list --porcelain >"$tmp/wt"
 main_wt=$(sed -n '1s/^worktree //p' "$tmp/wt")
-cwds=$(hk_process_cwds)
 : >"$tmp/wt-branches" # branch<TAB>action<TAB>path
 
 handle_wt() {
@@ -161,8 +160,6 @@ handle_wt() {
     action=keep reason="ロックされている(git worktree lock)"
   elif [ "$cwd" = "$rp" ] || [ "${cwd#"$rp"/}" != "$cwd" ]; then
     action=keep reason="このスキャンを実行している作業ディレクトリ"
-  elif proc=$(hk_path_in_use "$rp" "$cwds") && [ -n "$proc" ]; then
-    action=keep reason="プロセスがカレントディレクトリとして使用中か、確かめられない($proc)"
   elif ! op=$(hk_in_progress_op "$path"); then
     action=keep reason="進行中の操作を確かめられない(git rev-parse --git-path が失敗した)"
   elif [ -n "$op" ]; then

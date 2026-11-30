@@ -2,7 +2,7 @@
 name: housekeeping
 description: >-
   git リポジトリの後片付け。PR マージ済み・ローカルでマージ済みのブランチと、その worktree をまとめて削除する。
-  作業中のもの(未コミットの変更、オープン PR、マージ後の追加コミット、使用中の worktree など)と監査用ブランチ(entire.io の entire/*)は残す。
+  作業中のもの(未コミットの変更、オープン PR、マージ後の追加コミット、ロック中の worktree など)と監査用ブランチ(entire.io の entire/*)は残す。
   マージ済みブランチや不要になった worktree の掃除・整理を頼まれたときに使う。
 ---
 
@@ -14,7 +14,7 @@ description: >-
 
 ### 1. 走査する
 
-scan.sh と apply.sh は、Bash ツールに `dangerouslyDisableSandbox: true` を付けて実行する。サンドボックスの中では、lsof・gh・`.git` への書き込みが通らない。外で実行できなければ、同じコマンドをユーザーに `!` で実行してもらう(パスは展開済みの絶対パスで書く)。
+scan.sh と apply.sh は、Bash ツールに `dangerouslyDisableSandbox: true` を付けて実行する。サンドボックスの中では、gh と `.git` への書き込みが通らない。外で実行できなければ、同じコマンドをユーザーに `!` で実行してもらう(パスは展開済みの絶対パスで書く)。
 
 対象リポジトリの中(どの worktree からでもよい)で実行し、結果をファイルに残す。
 
@@ -76,7 +76,7 @@ apply.sh は、worktree → ローカルブランチ → リモートブラン�
 「作業中」と「監査用」は、次の順で最初に当てはまった理由で残す。
 
 1. 保護対象の名前: 既定ブランチ、`main` `master` `develop` `gh-pages`、`entire/*`、ユーザー設定のパターン(後述)
-2. worktree の状態: メインの作業ツリー、ロック中(Claude Code のセッションが使っている worktree もこれに当たる)、scan.sh を実行している場所、プロセスがカレントディレクトリにしている、rebase / merge などが進行中、未コミットの変更や未追跡ファイルがある(`status.showUntrackedFiles=no` の設定があっても見る)、`git status` や進行中の操作、一緒に消える ignored ファイルを確かめられない
+2. worktree の状態: メインの作業ツリー、ロック中(Claude Code のセッションが使っている worktree もこれに当たる)、scan.sh を実行している場所、rebase / merge などが進行中、未コミットの変更や未追跡ファイルがある(`status.showUntrackedFiles=no` の設定があっても見る)、`git status` や進行中の操作、一緒に消える ignored ファイルを確かめられない
 3. PR の状態: オープンな PR がある、別のオープン PR のベースになっている(消すとその PR が閉じる)、未マージのままクローズされた
 
 残りを次のように判定する。
@@ -99,7 +99,7 @@ entire.io は、記録用のブランチ `entire/checkpoints/v1` と、セッシ
 ## 設定と前提
 
 - 保護するブランチ名は glob パターンで足せる。リポジトリごとの設定は `git config --add housekeeping.protect 'release/*'` で、その場限りなら環境変数 `HOUSEKEEPING_PROTECT='release/* sandbox'` で指定する
-- `git`・`gh`・`jq` が要る。jq が無ければ scan.sh は止まる。`lsof` で worktree を使っているプロセスを調べ、lsof が無い、またはほかのプロセスを見られない(サンドボックスの中など)ときは、どの worktree も「確かめられない」として残す
-- lsof には、ほかのユーザーのプロセスが出ない(macOS で、自分の uid のプロセスだけが出ることを確かめた)。ほかのユーザーのプロセス(別のアカウントや root で動くものなど)がカレントディレクトリにしている worktree は、使用中と判定できず、ほかの条件を満たせば `delete` になる。そうしたプロセスが worktree で動いていそうなら、その worktree は承認から外す
+- `git`・`gh`・`jq` が要る。jq が無ければ scan.sh は止まる
+- worktree を使っているプロセスは調べない。シェルやエディタ、dev サーバーがカレントディレクトリにしていても、ほかの条件を満たせば消える
 - 対象のリモートは `origin`。変えるときは `HOUSEKEEPING_REMOTE` を使う。PR は、そのリモートの GitHub リポジトリから `gh` で取得する
 - fork から upstream へ PR を出す運用には対応していない。PR が見つからないので「PR なし」として判定され、未取り込みのコミットがあるブランチは残る

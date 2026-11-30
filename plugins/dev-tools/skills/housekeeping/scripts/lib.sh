@@ -83,54 +83,6 @@ hk_parse_action() {
   esac
 }
 
-# 実行中プロセスのカレントディレクトリ一覧("pid<TAB>command<TAB>cwd")。
-# lsof が無い、またはほかのプロセスを見られないときは、空を返す。
-# 空は「確かめられない」の意味で、hk_path_in_use が使用中として扱う。
-hk_process_cwds() {
-  local out
-  command -v lsof >/dev/null 2>&1 || return 0
-  out=$(lsof -w -a -d cwd -FpRcn 2>/dev/null | awk '
-    /^p/ { pid = substr($0, 2) }
-    /^R/ { ppid = substr($0, 2) }
-    /^c/ { cmd = substr($0, 2) }
-    /^n/ { printf "%s\t%s\t%s\t%s\n", pid, ppid, cmd, substr($0, 2) }')
-  hk_sees_other_processes "$out" "$$" || return 0
-  printf '%s\n' "$out" | cut -f1,3-
-}
-
-# hk_sees_other_processes <"pid<TAB>ppid<TAB>command<TAB>cwd" の一覧> <self-pid>:
-# 一覧がほかのプロセスまで見えているかを返す。macOS のサンドボックスの中では、自分を含む木
-# (サンドボックスの中で起動したプロセス)しか出ず、自分が出るだけでは見えているとは言えない。
-# 見えているとみなすのは、自分が一覧にあり、かつ次のどちらかに当たるとき。
-#   - 自分の木の外のプロセスが出ている(見えるプロセスの親をたどった根が、自分の根とも pid 1 以下とも違う)
-#   - 自分から親をたどると、pid 1 以下(launchd / init)まで届く
-# 根が pid 1 以下の別の木は、根拠に数えない。サンドボックスの中でも、親が死んで launchd に
-# 引き取られたプロセス(git fetch が切り離した gc など)は、根が pid 1 になって一覧に出る。
-hk_sees_other_processes() {
-  printf '%s\n' "$1" | awk -F'\t' -v self="$2" '
-    $1 != "" { parent[$1] = $2 }
-    function root(p) { while (p in parent && !(p in seen)) { seen[p] = 1; p = parent[p] }; return p }
-    END {
-      if (!(self in parent)) exit 1
-      r = root(self); delete seen
-      if (r + 0 <= 1) exit 0
-      for (p in parent) { q = root(p); delete seen; if (q != r && q + 0 > 1) exit 0 }
-      exit 1
-    }'
-}
-
-# hk_path_in_use <path> <process-cwds>: path 以下をカレントにしているプロセスを1つ、"pid <pid> <command>" の形で返す。
-# プロセス一覧が空(確かめられない)なら、残す側に倒すため、そのことを返す。
-hk_path_in_use() {
-  if [ -z "$2" ]; then
-    printf '%s\n' "lsof でプロセスを確かめられない"
-    return
-  fi
-  # 入力を最後まで読む(途中で exit するとパイプの書き手が SIGPIPE で失敗し、pipefail で結果ごと失われる)
-  printf '%s\n' "$2" | awk -F'\t' -v p="$1" -v self="$$" '
-    !found && $1 != self && ($3 == p || index($3, p "/") == 1) { print "pid " $1 " " $2; found = 1 }'
-}
-
 # hk_in_progress_op <worktree-path>: 進行中の rebase / merge / cherry-pick / revert / bisect を返す。
 # 調べる場所を git から得られなければ、「進行中の操作なし」と区別するため失敗を返す(呼び出し側が残す側に倒す)
 hk_in_progress_op() {
