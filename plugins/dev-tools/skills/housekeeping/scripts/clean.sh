@@ -113,7 +113,12 @@ handle_wt() {
   else action=keep reason="detached HEAD・$default に未取り込み"
   fi
   [ "$action" = delete ] || return 0 # 残すブランチの worktree は、ブランチの行で理由を出す
-  rp=$(cd "$path" && pwd -P)
+  # ここから先で失敗しても止まらず、その worktree の行を出してほかの処理を続ける
+  # (ロック中の worktree は、ディレクトリが消えても prune されずに一覧に残る)
+  if ! rp=$(cd "$path" 2>/dev/null && pwd -P); then
+    out error worktree "$name" "$head" "$path: ディレクトリに入れない(消えていてロック中なら、git worktree unlock で外すと prune される)"
+    return
+  fi
   if [ "$cwd" = "$rp" ] || [ "${cwd#"$rp"/}" != "$cwd" ]; then
     out keep worktree "$name" "$head" "$path: このスクリプトを実行している場所"
     return
@@ -122,7 +127,11 @@ handle_wt() {
     out keep worktree "$name" "$head" "$path: rebase などの操作が進行中"
     return
   fi
-  ign=$(git -C "$path" ls-files --others --ignored --exclude-standard --directory | awk 'NR <= 5' | paste -sd, -) # head は途中で閉じて pipefail で落ちる
+  # head は途中で閉じて pipefail で落ちるので awk で切る
+  if ! ign=$(git -C "$path" ls-files --others --ignored --exclude-standard --directory | awk 'NR <= 5' | paste -sd, -); then
+    out keep worktree "$name" "$head" "$path: 一緒に消える ignored ファイルを確かめられない"
+    return
+  fi
   # 未追跡ファイルを見落とさないよう、status.showUntrackedFiles の設定を上書きする(remove が中で動かす status にも効く)
   if err=$(git -c status.showUntrackedFiles=normal worktree remove "$path" 2>&1); then
     out done worktree "$name" "$head" "$path${ign:+(一緒に消えた ignored ファイル: $ign)}"

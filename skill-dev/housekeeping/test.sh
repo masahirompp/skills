@@ -96,6 +96,9 @@ wt wt-locked 13
 git worktree lock "$root/wt/wt-locked"
 wt wt-gone 14
 rm -rf "$root/wt/wt-gone"
+wt wt-locked-gone 17 # ロック中は prune されないので、ディレクトリが無いまま一覧に残る
+git worktree lock "$root/wt/wt-locked-gone"
+rm -rf "$root/wt/wt-locked-gone"
 wt wt-merging 15
 : >"$(git -C "$root/wt/wt-merging" rev-parse --path-format=absolute --git-path MERGE_HEAD)"
 wt wt-here 16 # ここから clean.sh を実行する
@@ -115,7 +118,9 @@ else
 fi
 
 # --- 実行 -----------------------------------------------------------------
-(cd "$root/wt/wt-here" && HOUSEKEEPING_PROTECT='release/* sandbox' "$clean") >"$root/out.tsv"
+rc=0
+(cd "$root/wt/wt-here" && HOUSEKEEPING_PROTECT='release/* sandbox' "$clean") >"$root/out.tsv" || rc=$?
+[ "$rc" = 0 ] && pass "clean: 終了コード 0" || fail "clean: 終了コード $rc"
 [ -n "${VERBOSE:-}" ] && column -t -s $'\t' "$root/out.tsv"
 
 expect() { # result kind name [detail-substring]
@@ -151,6 +156,8 @@ expect error branch wt-dirty "used by worktree"
 expect error worktree wt-untracked
 expect error worktree wt-locked
 expect done branch wt-gone
+expect error worktree wt-locked-gone "ディレクトリに入れない"
+expect error branch wt-locked-gone "used by worktree"
 expect keep worktree wt-merging "進行中"
 expect keep worktree wt-here "実行している場所"
 expect done worktree "(detached)"
@@ -163,7 +170,42 @@ done
 for b in wt-untracked wt-locked wt-merging wt-here more-after release/1.0; do
   exists "$b" && pass "branch $b は残す" || fail "branch $b が消えた"
 done
-git worktree list --porcelain | grep -q wt-gone && fail "wt-gone の管理情報が残っている" || pass "wt-gone を prune した"
+git worktree list --porcelain | grep -q 'wt-gone$' && fail "wt-gone の管理情報が残っている" || pass "wt-gone を prune した"
+
+# --- git の失敗を差し込む -------------------------------------------------
+# 包みの git は、引数が <pattern> を含むときだけ fatal を出して 128 で終わる(git の失敗の標準的な形)
+real_git=$(command -v git)
+wrap_git() { # <bin-dir> <pattern>
+  mkdir -p "$1"
+  printf '#!/bin/sh\ncase " $* " in *"%s"*) echo "fatal: injected failure" >&2; exit 128 ;; esac\nexec "%s" "$@"\n' "$2" "$real_git" >"$1/git"
+  chmod +x "$1/git"
+}
+run_with() { # <bin-dir> <out-name>: 包みを使って実行する。終了コードを run_rc に入れる
+  run_rc=0
+  (cd "$root/repo" && PATH="$1:$PATH" "$clean") >"$root/$2.tsv" 2>"$root/$2.err" || run_rc=$?
+}
+expect_in() { # <out-name> result kind name [detail-substring]
+  local f=$1
+  shift
+  local got
+  got=$(awk -F'\t' -v k="$2" -v n="$3" '$2 == k && $3 == n { print $1 "\t" $5 }' "$root/$f.tsv")
+  if [ "${got%%$'\t'*}" = "$1" ] && [[ "$got" == *"${4:-}"* ]]; then
+    pass "$f: $2 $3 → $1"
+  else
+    fail "$f: $2 $3 → 期待 $1${4:+ ($4)} / 実際 ${got:-(出力なし)}"
+  fi
+}
+
+# ls-files(一緒に消える ignored ファイル)が失敗しても止まらず、その worktree を残してほかを続ける
+wt wt-lsfail 20
+branch_with after-lsfail x1
+git merge -q --ff-only after-lsfail
+wrap_git "$root/bin-lsfail" " -C $root/wt/wt-lsfail ls-files "
+run_with "$root/bin-lsfail" lsfail
+[ "$run_rc" = 0 ] && pass "lsfail: 終了コード 0" || fail "lsfail: 終了コード $run_rc"
+expect_in lsfail keep worktree wt-lsfail "ignored ファイルを確かめられない"
+expect_in lsfail done branch after-lsfail
+[ -e "$root/wt/wt-lsfail" ] && pass "worktree wt-lsfail は残す" || fail "worktree wt-lsfail が消えた"
 
 echo
 if [ "$fails" = 0 ]; then echo "全件成功"; else echo "失敗 $fails 件"; exit 1; fi
