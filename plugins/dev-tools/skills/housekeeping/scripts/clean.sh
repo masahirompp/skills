@@ -95,18 +95,23 @@ classify() {
 out() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" "${5//$'\n'/ }"; } # git のエラーは複数行のことがある
 
 # 進行中の rebase / merge / cherry-pick / revert / bisect(worktree remove はこれを拒否しない)
+# 終了コード 0: 進行中 / 1: 無し / 2: 確かめられない
+# 条件の位置で呼ばれて set -e が効かないので、失敗は明示的に返す。
+# 印のファイルは worktree ごとの git ディレクトリにできる。--path-format(git 2.31 以降)は使わない。
 in_progress() {
-  local p
-  while IFS= read -r p; do [ -e "$p" ] && return 0; done < <(git -C "$1" rev-parse --path-format=absolute \
-    --git-path rebase-merge --git-path rebase-apply --git-path MERGE_HEAD \
-    --git-path CHERRY_PICK_HEAD --git-path REVERT_HEAD --git-path BISECT_LOG)
+  local gd f
+  gd=$(git -C "$1" rev-parse --absolute-git-dir) || return 2
+  [ -n "$gd" ] && [ -d "$gd" ] || return 2
+  for f in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
+    if [ -e "$gd/$f" ]; then return 0; fi
+  done
   return 1
 }
 
 # --- worktree(ブランチより先に消す。チェックアウト中のブランチは消せないため) ---
 main_wt=''
 handle_wt() {
-  local name=${branch:-"(detached)"} rp ign
+  local name=${branch:-"(detached)"} rp ign st=0
   [ -n "$main_wt" ] || { main_wt=$path; return; }
   if [ -n "$branch" ]; then classify "$branch" "$head"
   elif merged_into_default "$head"; then action=delete reason="detached HEAD・$default に含まれる"
@@ -123,10 +128,11 @@ handle_wt() {
     out keep worktree "$name" "$head" "$path: このスクリプトを実行している場所"
     return
   fi
-  if in_progress "$path"; then
-    out keep worktree "$name" "$head" "$path: rebase などの操作が進行中"
-    return
-  fi
+  in_progress "$path" || st=$?
+  case $st in
+    0) out keep worktree "$name" "$head" "$path: rebase などの操作が進行中"; return ;;
+    2) out keep worktree "$name" "$head" "$path: rebase などの操作が進行中かを確かめられない"; return ;;
+  esac
   # head は途中で閉じて pipefail で落ちるので awk で切る
   if ! ign=$(git -C "$path" ls-files --others --ignored --exclude-standard --directory | awk 'NR <= 5' | paste -sd, -); then
     out keep worktree "$name" "$head" "$path: 一緒に消える ignored ファイルを確かめられない"

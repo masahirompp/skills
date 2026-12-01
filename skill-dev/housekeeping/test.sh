@@ -100,7 +100,7 @@ wt wt-locked-gone 17 # ロック中は prune されないので、ディレク�
 git worktree lock "$root/wt/wt-locked-gone"
 rm -rf "$root/wt/wt-locked-gone"
 wt wt-merging 15
-: >"$(git -C "$root/wt/wt-merging" rev-parse --path-format=absolute --git-path MERGE_HEAD)"
+: >"$(git -C "$root/wt/wt-merging" rev-parse --absolute-git-dir)/MERGE_HEAD"
 wt wt-here 16 # ここから clean.sh を実行する
 git worktree add -q --detach "$root/wt/wt-detached" main
 # 未追跡ファイルを隠す設定のもとでも、未追跡ファイルのある worktree を消さないこと
@@ -206,6 +206,29 @@ run_with "$root/bin-lsfail" lsfail
 expect_in lsfail keep worktree wt-lsfail "ignored ファイルを確かめられない"
 expect_in lsfail done branch after-lsfail
 [ -e "$root/wt/wt-lsfail" ] && pass "worktree wt-lsfail は残す" || fail "worktree wt-lsfail が消えた"
+
+# 進行中の操作を確かめる rev-parse が失敗したら、その worktree を消さずに残す
+wt wt-revfail 21
+: >"$(git -C "$root/wt/wt-revfail" rev-parse --absolute-git-dir)/MERGE_HEAD"
+wrap_git "$root/bin-revfail" " -C $root/wt/wt-revfail rev-parse "
+run_with "$root/bin-revfail" revfail
+[ "$run_rc" = 0 ] && pass "revfail: 終了コード 0" || fail "revfail: 終了コード $run_rc"
+expect_in revfail keep worktree wt-revfail "確かめられない"
+[ -e "$root/wt/wt-revfail" ] && pass "worktree wt-revfail は残す" || fail "worktree wt-revfail が消えた"
+
+# 進行中の操作の印はどれも、worktree ごとの git ディレクトリで見つけて残す
+pr=30
+for m in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
+  n=$(printf %s "$m" | tr 'A-Z_' 'a-z-')
+  wt "wt-op-$n" "$pr"
+  pr=$((pr + 1))
+  gd=$(git -C "$root/wt/wt-op-$n" rev-parse --absolute-git-dir)
+  case $m in rebase-*) mkdir "$gd/$m" ;; *) : >"$gd/$m" ;; esac
+done
+run_with "$root/bin-none" ops
+for m in rebase-merge rebase-apply merge-head cherry-pick-head revert-head bisect-log; do
+  expect_in ops keep worktree "wt-op-$m" "進行中"
+done
 
 echo
 if [ "$fails" = 0 ]; then echo "全件成功"; else echo "失敗 $fails 件"; exit 1; fi
