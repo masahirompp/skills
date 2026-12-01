@@ -20,7 +20,7 @@ description: >-
 <skill-dir>/scripts/clean.sh
 ```
 
-終了コードが 0 以外なら、stderr の内容を伝えて止まる。gh の未認証なら、ユーザーに `! gh auth login` を案内する。
+出力の最後の行が `end` でなければ、途中で止まっている。stderr の内容を伝えて止まる(`!` での実行では終了コードが見えないので、この行で見分ける)。gh の未認証なら、ユーザーに `! gh auth login` を案内する。
 
 ### 2. 報告する
 

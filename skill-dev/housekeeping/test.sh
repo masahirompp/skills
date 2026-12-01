@@ -110,17 +110,20 @@ export HOUSEKEEPING_PRS="$root/prs.tsv"
 
 # 設定を読めない(キーが無いのとは別の失敗)ときは、何も消さずに止まること
 printf '[broken\n' >"$root/bad.gitconfig"
-if (cd "$root/wt/wt-here" && GIT_CONFIG_GLOBAL="$root/bad.gitconfig" "$clean" >/dev/null 2>&1); then
+if (cd "$root/wt/wt-here" && GIT_CONFIG_GLOBAL="$root/bad.gitconfig" "$clean" >"$root/out-broken.tsv" 2>/dev/null); then
   fail "clean: 設定を読めないのに止まらない"
 else
   git rev-parse -q --verify refs/heads/nopr-ff >/dev/null &&
     pass "clean: 設定を読めなければ何も消さずに止まる" || fail "clean: 設定を読めないのに消した"
 fi
+# 止まったときは、末尾の end の行を出さないこと(! で実行すると終了コードが見えないので、この行で見分ける)
+grep -qx end "$root/out-broken.tsv" && fail "clean: 止まったのに end を出した" || pass "clean: 止まったときは end を出さない"
 
 # --- 実行 -----------------------------------------------------------------
 rc=0
 (cd "$root/wt/wt-here" && HOUSEKEEPING_PROTECT='release/* sandbox' "$clean") >"$root/out.tsv" || rc=$?
 [ "$rc" = 0 ] && pass "clean: 終了コード 0" || fail "clean: 終了コード $rc"
+[ "$(tail -n 1 "$root/out.tsv")" = end ] && pass "clean: 最後まで進むと末尾に end を出す" || fail "clean: 末尾に end が無い"
 [ -n "${VERBOSE:-}" ] && column -t -s $'\t' "$root/out.tsv"
 
 expect() { # result kind name [detail-substring]

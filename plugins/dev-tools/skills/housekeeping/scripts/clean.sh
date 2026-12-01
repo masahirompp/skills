@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # マージ済みのローカルブランチと、その worktree を消す。リモートブランチには触れない。
 # 結果を1行ずつ TSV で出す。列は result kind name sha detail。
+# 最後まで進んだときだけ、末尾に `end` の行を出す(途中で止まったかを、終了コードを見られなくても見分けるため)。
 #   result: done(消した) / error(消そうとして git が拒否した) / keep(消す対象でない)
 #   kind:   worktree / branch
 #
@@ -170,3 +171,5 @@ while IFS=$'\t' read -r name sha; do
     out error branch "$name" "$sha" "$err"
   fi
 done < <(git for-each-ref --format='%(refname:lstrip=2)%09%(objectname)' refs/heads/)
+
+echo end
