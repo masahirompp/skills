@@ -1,12 +1,12 @@
 ---
-name: next-issues
+name: issue-loop
 description: >-
   積み残した issue の全体から、いま答えを出す issue(スコープ)を提案して人間と決め、スコープを出し切るまで、作る・検証する・出荷する・本番で確かめるを自律して回し続ける。これを繰り返して、open な issue をすべて完了(出荷済み・却下・保留)にしていく。
 disable-model-invocation: true
 argument-hint: "[スコープにする issue 番号 ...]"
 ---
 
-# next-issues — スコープを決めて、出し切る
+# issue-loop — スコープを決めて、出し切る
 
 ## 目標
 
@@ -68,7 +68,7 @@ argument-hint: "[スコープにする issue 番号 ...]"
 ### 委任された範囲で動く
 
 - 既定ブランチへのマージ(revert を含む)と本番リリースは、委任されているときだけ、低リスクで検証しやすい変更に限って自分で行う。委任されていなければ、検証を終えた PR を依頼にして人間待ちにする。記録、ブランチ、PR の作成までは、委任が無くても行う。
-- 委任は、リポジトリの指示(CLAUDE.md、AGENTS.md、`docs/agents/next-issues.md`)から読む。会話で述べられた委任は、そのセッションに限る。
+- 委任は、リポジトリの指示(CLAUDE.md、AGENTS.md、`docs/agents/issue-loop.md`)から読む。会話で述べられた委任は、そのセッションに限る。
 - エージェントへの指示(CLAUDE.md、AGENTS.md、`docs/agents/`、スキルやフックの定義)、CI やブランチ保護の設定、既存の確認を弱める変更を含む PR は、委任があっても人間がマージする。ブランチ保護や必須のチェックは迂回しない。
 - 本番では読むだけにする。
 
@@ -91,6 +91,6 @@ argument-hint: "[スコープにする issue 番号 ...]"
 | いつ読むか | 何が書いてあるか |
 |---|---|
 | 状態を読む前、issue や PR に書く前 | [references/records.md](references/records.md): 状態の見分け方、スコープの issue、コメントと PR と台帳の形、人間の答えの受け方 |
-| 最初のスコープの案を出す前 | リポジトリの `docs/agents/next-issues.md`: ここでの検証と出荷の手段、事業の前提、委任。無ければ、[references/repository.md](references/repository.md) に従って、手段を動かして確かめ、文書を足す PR を出す |
+| 最初のスコープの案を出す前 | リポジトリの `docs/agents/issue-loop.md`: ここでの検証と出荷の手段、事業の前提、委任。無ければ、[references/repository.md](references/repository.md) に従って、手段を動かして確かめ、文書を足す PR を出す |
 | PR を作り始める前 | [references/building.md](references/building.md): review-loop の回し方と、判断を仰がれたときの引き受け方、見つけた問題の裁定、落とし穴 |
 | PR を作り始める前、本番に触れる前 | [references/shipping.md](references/shipping.md): PR の単位、マージ、本番リリース、本番での確認、異常が出たとき |

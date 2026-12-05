@@ -1,6 +1,6 @@
 {
   "name": "dev-tools",
-  "description": "どのリポジトリでも使う開発作業の道具。review-loop(自分の PR のレビューループ)、housekeeping(マージ済みブランチと worktree の後片付け)、issue-check(着手前に課題を確かめ、事業とシステムの水準で設計を提案する)、next-issues(いま答えを出す issue を人間と決め、出し切るまで、作るから出荷までを自律して回す)。",
+  "description": "どのリポジトリでも使う開発作業の道具。review-loop(自分の PR のレビューループ)、housekeeping(マージ済みブランチと worktree の後片付け)、issue-check(着手前に課題を確かめ、事業とシステムの水準で設計を提案する)、issue-loop(いま答えを出す issue を人間と決め、出し切るまで、作るから出荷までを自律して回す)。",
   "author": {
     "name": "masahirompp",
     "url": "https://github.com/masahirompp"

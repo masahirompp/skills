@@ -4,7 +4,7 @@ masahirompp の Claude Code 用 [Agent Skills](https://docs.claude.com/en/docs/a
 
 | プラグイン | 中身 |
 | --- | --- |
-| `dev-tools` | どのリポジトリでも使う開発作業の道具（スキル review-loop・housekeeping・issue-check・next-issues） |
+| `dev-tools` | どのリポジトリでも使う開発作業の道具（スキル review-loop・housekeeping・issue-check・issue-loop） |
 
 ## 構成
 
@@ -32,10 +32,10 @@ skill-dev/                  # 開発用資産（どのプラグインにも含�
 | --- | --- | --- |
 | [housekeeping](plugins/dev-tools/skills/housekeeping/SKILL.md) | dev-tools | git リポジトリの後片付け。PR マージ済み・ローカルでマージ済みのブランチと worktree をまとめて削除する。作業中のものと監査用ブランチ（entire.io の `entire/*`）は残す |
 | [issue-check](plugins/dev-tools/skills/issue-check/SKILL.md) | dev-tools | 開発・企画・施策の依頼や issue（1件でも、open な issue の全体でも）を着手前に確かめる。課題は本物か、提案された手段はその課題を解くかを事実で確かめ、「この事業とシステムではこうあるべきだ」という立場と、依頼ごとの帰結（進める・形を変えて進める・やらない・待つ・後に回す）を提案として返す。対象が複数あれば、いま答えを出すべきものと、後に回すものも見極める。人間に問いを返さず、採らなかった案と置いた前提を添える。作業自体は行わない |
-| [next-issues](plugins/dev-tools/skills/next-issues/SKILL.md) | dev-tools | 積み残した issue の全体から、いま答えを出す issue（スコープ）を提案して人間と決め、スコープを出し切るまで、作る・検証する・出荷する・本番で確かめるを自律して回し続ける。これを繰り返して、open な issue をすべて完了（出荷済み・却下・保留）にしていく。手順ではなく、目標、完了の定義、制約（検証済みだけを出荷する、人間の領分は提案にして渡す、委任された範囲で動く）を定める。`/dev-tools:next-issues` と名指しで呼んだときだけ動く |
+| [issue-loop](plugins/dev-tools/skills/issue-loop/SKILL.md) | dev-tools | 積み残した issue の全体から、いま答えを出す issue（スコープ）を提案して人間と決め、スコープを出し切るまで、作る・検証する・出荷する・本番で確かめるを自律して回し続ける。これを繰り返して、open な issue をすべて完了（出荷済み・却下・保留）にしていく。手順ではなく、目標、完了の定義、制約（検証済みだけを出荷する、人間の領分は提案にして渡す、委任された範囲で動く）を定める。`/dev-tools:issue-loop` と名指しで呼んだときだけ動く |
 | [review-loop](plugins/dev-tools/skills/review-loop/SKILL.md) | dev-tools | 自分の PR のレビューループ。レビュースキルを並行に実行し、指摘のうち再現できたものだけを直す、を直す対象が無くなるまで回す |
 
-dev-tools の issue を扱うスキル（next-issues・issue-check・review-loop）の役割と、人間の関わり方（委任、スコープの決定、提案への答え、依頼された作業）は [plugins/dev-tools/README.md](plugins/dev-tools/README.md) にまとめている。
+dev-tools の issue を扱うスキル（issue-loop・issue-check・review-loop）の役割と、人間の関わり方（委任、スコープの決定、提案への答え、依頼された作業）は [plugins/dev-tools/README.md](plugins/dev-tools/README.md) にまとめている。
 
 ## インストール
 

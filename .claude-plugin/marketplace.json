@@ -8,7 +8,7 @@
     {
       "name": "dev-tools",
       "source": "./plugins/dev-tools",
-      "description": "開発作業の道具。review-loop(PR のレビューループ)、housekeeping(マージ済みブランチの後片付け)、issue-check(着手前の課題の確認と設計の提案)、next-issues(人間と決めたスコープの issue を出し切るまで回す自律ループ)。"
+      "description": "開発作業の道具。review-loop(PR のレビューループ)、housekeeping(マージ済みブランチの後片付け)、issue-check(着手前の課題の確認と設計の提案)、issue-loop(人間と決めたスコープの issue を出し切るまで回す自律ループ)。"
     }
   ]
 }
