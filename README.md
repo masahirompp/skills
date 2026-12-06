@@ -14,7 +14,7 @@ masahirompp の Claude Code 用 [Agent Skills](https://docs.claude.com/en/docs/a
 .claude-plugin/
 └── marketplace.json        # マーケットプレイス定義（名前 "masahirompp"。plugins/dev-tools を載せる）
 plugins/
-└── dev-tools/              # スキルのプラグイン（README.md に issue を片付ける流れ）
+└── dev-tools/              # スキルのプラグイン
     ├── .claude-plugin/plugin.json   # skills/ を参照
     └── skills/
         └── <skill-name>/
@@ -31,10 +31,10 @@ skill-dev/                  # 開発用資産（どのプラグインにも含�
 | スキル | プラグイン | 概要 |
 | --- | --- | --- |
 | [housekeeping](plugins/dev-tools/skills/housekeeping/SKILL.md) | dev-tools | git リポジトリの後片付け。PR マージ済み・ローカルでマージ済みのブランチと worktree をまとめて削除する。作業中のものと監査用ブランチ（entire.io の `entire/*`）は残す |
-| [issue-loop](plugins/dev-tools/skills/issue-loop/SKILL.md) | dev-tools | 積み残した issue の全体を見て、いま何を課題と見て、どう応じるか（方針）と、いま答えを出す issue（スコープ）、出し切るまでの計画を提案する。人間が方針を決めたら、スコープを出し切るまで、作る・検証する・出荷する・本番で確かめるを自律して回し続ける。issue ごとの可否や設計の選択を、人間に1つずつ問わない。これを繰り返して、open な issue をすべて完了（出荷済み・却下・保留）にしていく。手順ではなく、目標、完了の定義、制約（スコープと方針は人間が決める、検証済みだけを出荷する、委任された範囲で動く）を定める。`/dev-tools:issue-loop` と名指しで呼んだときだけ動く |
+| [issue-loop](plugins/dev-tools/skills/issue-loop/SKILL.md) | dev-tools | 積み残した issue から、いま取り組む範囲（スコープ）と方針、出荷までの計画を提案する。人間が方針を決めたら、スコープの issue を、作る・検証する・出荷する・本番で確かめるまで自律して進める。issue ごとの可否や設計の選択を、人間に1つずつ問わない。1回の呼び出しで扱うスコープは1つで、次のスコープは人間が呼び直して始める。手順ではなく、目標、完了の定義、守ることを定める。`/dev-tools:issue-loop` と名指しで呼んだときだけ動く |
 | [review-loop](plugins/dev-tools/skills/review-loop/SKILL.md) | dev-tools | 自分の PR のレビューループ。レビュースキルを並行に実行し、指摘のうち再現できたものだけを直す、を直す対象が無くなるまで回す |
 
-dev-tools の issue を扱うスキル（issue-loop・review-loop）の役割と、人間の関わり方（委任、方針の決定、依頼された作業）は [plugins/dev-tools/README.md](plugins/dev-tools/README.md) にまとめている。
+issue-loop の SKILL.md は、エージェントが従う決まりと、人間が読む説明を兼ねている。人間の関わり方（委任、方針への答え、依頼された作業）は、その「[人間がすること](plugins/dev-tools/skills/issue-loop/SKILL.md#人間がすること)」にまとめている。
 
 ## インストール
 
