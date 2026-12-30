@@ -24,7 +24,7 @@ description: >-
 
 - 対象は、自分が作成した、オープンな PR
 - セッションの作業ディレクトリが、PR のブランチの worktree のトップ(レビュー役はそこで動くので、ほかの場所から呼ぶと別のリポジトリをレビューする)
-- 既定のレビュー役は、Claude の `code-review high <PR番号>`、Claude の `security-review`、Codex のレビュー(`codex review`)を1回ずつ。`code-review` のレベルは毎回書く(書かないと、利用者が最後に使ったレベルを引き継ぐ)。`command -v codex` で codex が見つからない環境では、Codex のレビューは無しで、残りの2つで進める(経緯に「Codex なし」と残す)。「Codex なし」にするのは codex が見つからないときだけで、codex が起動に失敗したときは、ほかのレビュー役と同じく失敗として扱う(手順1)。利用者が別の構成を指示したら、それに従う
+- 既定のレビュー役は、Claude の `code-review high <PR番号>`、Claude の `security-review`、Codex のレビュー(`codex review`)を1回ずつ。`code-review` のレベルは毎回書く(書かないと、利用者が最後に使ったレベルを引き継ぐ)。`command -v codex` で codex が見つからない環境では、Codex のレビューの代わりに `code-review high <PR番号>` をもう1つ呼び、`code-review` 2つと `security-review` で進める(経緯に「Codex なし」と残す)。`code-review` は回ごとに見つける不具合が変わるので、2回分を合わせると1回より多く見つかる。「Codex なし」にするのは codex が見つからないときだけで、codex が起動に失敗したときは、ほかのレビュー役と同じく失敗として扱う(手順1)。利用者が別の構成を指示したら、それに従う
 
 ## 手順
 
@@ -32,7 +32,7 @@ description: >-
 
 1. 作業ディレクトリが PR のブランチの worktree のトップで、作業ツリーがクリーンで、HEAD が PR の head と同じことを確かめる(`git rev-parse --show-toplevel` が作業ディレクトリと同じ、`git branch --show-current` が PR の `headRefName`、`git status --short` が空、`gh pr view <PR番号> --json headRefName,headRefOid,state,author`)。作業ディレクトリが違えば、レビュー役を呼ばずに判断を仰ぐ(レビュー役の向け先を変えて合わせない。ほかのレビュー役が別の場所をレビューしているのが隠れる)。経緯を読み、これが何回目の反復かと、以前に採らなかった指摘を把握する
 2. レビュー役を、同じターンで全て呼ぶ。過去の指摘や採否は、引数にも指示にも書かない
-   - `code-review` と `security-review` は、Skill ツールで呼ぶ。引数は `high <PR番号>`(`security-review` は引数なし)
+   - `code-review` と `security-review` は、Skill ツールで呼ぶ。引数は `high <PR番号>`(`security-review` は引数なし)。「Codex なし」のときは、`code-review` を2回呼ぶ
    - Codex は、先に `git fetch origin <base>` を単体で流してから、Bash ツールのバックグラウンドで `codex review -c model_reasoning_effort=high --base origin/<base>` を**単体で**流す(effort は各自の `~/.codex/config.toml` に任せず、ここで high にする。モデルは指定しない。`<base>` は `gh pr view <PR番号> --json baseRefName` の値)。ファイルへの書き出し(`>`)、`&&`、`;`、`$(...)` と組み合わせない。組み合わせると、sandbox の外で動かす設定(`sandbox.excludedCommands`)が効かずに sandbox の中で動き、`failed to initialize in-process app-server client: Operation not permitted` で落ちる。worktree に入ったセッションでは、git を含む複合コマンドとして拒まれもする。終了コードが 0 なら、バックグラウンド実行の出力ファイルを読んで指摘を取り出し、冒頭の `model:` と `reasoning effort:` の値を控える(経緯に残す)。0 以外は失敗として扱う
 3. `security-review` は、手順の本文があなたの文脈に読み込まれる。その手順に、段を省かずに従う(サブタスクの起動を求めていれば、そのとおりに起動する)。従うあいだは、経緯にある以前の採否を使わない(候補を落とす理由にしない)。採否は手順2で決める。その手順が「最後の返答はレポートだけ」と求めていても、レポートを出したら、このループの手順を続ける
 4. 完了の通知で届く分も含めて、全ての結果がそろうまで待つ。そろったら、`git status --short` が空で、HEAD が変わっていないことを確かめる。変わっていれば、変更を取り除いて、この手順をやり直す
@@ -107,7 +107,7 @@ tar -xf <F>/before.tar -C <F>/before
 ## レビューループの経緯
 
 ### 反復 2(レビューした SHA: f5acefd)
-- Codex: <出力の `model:`> / <出力の `reasoning effort:`>(例: gpt-6-astra / high。Codex なしなら「Codex なし」と理由)
+- Codex: <出力の `model:`> / <出力の `reasoning effort:`>(例: gpt-6-astra / high。Codex なしなら「Codex なし(code-review 2つ)」と理由)
 - 直した: <指摘の要約>(<コミットの SHA>。再現: <1行>)
 - 直さなかった: <対象だった指摘の要約> — <起きなかった / 再現を作れなかった / 以前に採らなかった / 利用者の判断>と、理由
 - 未決: <判断を仰いでいること>
