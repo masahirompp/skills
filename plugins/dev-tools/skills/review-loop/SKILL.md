@@ -35,7 +35,7 @@ description: >-
    - `code-review` と `security-review` は、Skill ツールで呼ぶ。引数は `high <PR番号>`(`security-review` は引数なし)。「Codex なし」のときは、`code-review` を2回呼ぶ
    - Codex は、先に `git fetch origin <base>` を単体で流してから、Bash ツールのバックグラウンドで `codex review -c model_reasoning_effort=high --base origin/<base>` を**単体で**流す(effort は各自の `~/.codex/config.toml` に任せず、ここで high にする。モデルは指定しない。`<base>` は `gh pr view <PR番号> --json baseRefName` の値)。ファイルへの書き出し(`>`)、`&&`、`;`、`$(...)` と組み合わせない。組み合わせると、sandbox の外で動かす設定(`sandbox.excludedCommands`)が効かずに sandbox の中で動き、`failed to initialize in-process app-server client: Operation not permitted` で落ちる。worktree に入ったセッションでは、git を含む複合コマンドとして拒まれもする。終了コードが 0 なら、バックグラウンド実行の出力ファイルを読んで指摘を取り出し、冒頭の `model:` と `reasoning effort:` の値を控える(経緯に残す)。0 以外は失敗として扱う
 3. `security-review` は、手順の本文があなたの文脈に読み込まれる。その手順に、段を省かずに従う(サブタスクの起動を求めていれば、そのとおりに起動する)。従うあいだは、経緯にある以前の採否を使わない(候補を落とす理由にしない)。採否は手順2で決める。その手順が「最後の返答はレポートだけ」と求めていても、レポートを出したら、このループの手順を続ける
-4. 完了の通知で届く分も含めて、全ての結果がそろうまで待つ。そろったら、`git status --short` が空で、HEAD が変わっていないことを確かめる。変わっていれば、変更を取り除いて、この手順をやり直す
+4. 完了の通知で届く分も含めて、全ての結果がそろうまで待つ。「Codex なし」のときは、`code-review` の結果が2つ届いたかを確かめる(2回目は意図した呼び出しで、重複ではない)。1つしか無ければ、届かなかった分を失敗したレビュー役として扱う。そろったら、`git status --short` が空で、HEAD が変わっていないことを確かめる。変わっていれば、変更を取り除いて、この手順をやり直す
 
 レビュー役が失敗したら(エラー、対象の取り違え)、1回だけやり直す。同じ原因で2回続けて失敗したら、判断を仰ぐ。そのときは、エラーの文言を経緯に残す。`Operation not permitted` のように環境から来る失敗は、次の PR でも起きるので、そう添える。
 
